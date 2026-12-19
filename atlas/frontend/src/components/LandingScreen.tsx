@@ -42,30 +42,34 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
   const isInsecure = typeof window !== "undefined" && !window.isSecureContext;
 
   return (
-    <div className="min-h-full w-full bg-black text-zinc-100 flex flex-col justify-between px-5 py-8 sm:py-12 overflow-y-auto">
-      <div className="max-w-md w-full mx-auto flex flex-col gap-5 my-auto">
+    <div className="relative flex min-h-full w-full flex-col justify-center overflow-x-hidden overflow-y-auto bg-[#07090d] px-5 py-8 text-zinc-100 sm:py-12">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-96 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-950/35 via-transparent to-transparent"
+      />
+      <div className="relative my-auto flex w-full max-w-lg flex-col gap-6 mx-auto">
         {/* Brand Header */}
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col gap-7">
+          <div className="flex justify-center">
             <img
               src="/atlas-wordmark.png"
               alt="ATLAS."
-              className="h-8 w-auto object-contain select-none"
+              className="h-8 w-auto select-none object-contain"
               draggable={false}
             />
-            <span className="text-[11px] font-semibold tracking-[0.14em] uppercase text-blue-500 border border-blue-500/30 bg-blue-600/10 px-2 py-0.5 rounded">
-              Visual Intelligence
-            </span>
           </div>
 
-          <div className="pt-1">
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white leading-tight">
+          <div>
+            <p className="mb-3 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.18em] text-blue-300/80">
+              <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
+              Real-time computer vision
+            </p>
+            <h1 className="text-3xl font-semibold leading-[1.12] tracking-tight text-white sm:text-4xl">
               Live Camera Detection &amp; Segmentation
             </h1>
-            <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
-              Streams video frames from your phone browser to your GPU workstation for
-              real-time object detection, ByteTrack ID persistence, and tap-to-segment
-              SAM2 masks.
+            <p className="mt-4 max-w-md text-sm leading-6 text-zinc-400 sm:text-base">
+              Turn your camera into a live vision system with object tracking and
+              on-demand AI segmentation.
             </p>
           </div>
         </div>
@@ -112,27 +116,33 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
           type="button"
           onClick={onConnect}
           disabled={isStarting}
-          className="w-full py-3.5 px-5 rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors text-white font-semibold text-base flex items-center justify-between"
+          className="group flex w-full items-center justify-between rounded-xl bg-blue-600 px-5 py-4 text-base font-semibold text-white shadow-lg shadow-blue-950/30 transition duration-200 hover:bg-blue-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#07090d]"
         >
-          <span className="flex items-center gap-2.5">
-            <Camera className="h-5 w-5" />
+          <span className="flex items-center gap-3">
+            <span className="grid h-9 w-9 place-items-center rounded-lg bg-white/10">
+              <Camera className="h-4 w-4" />
+            </span>
             <span>{isStarting ? "Initializing Camera..." : "Connect Camera"}</span>
           </span>
-          <ArrowRight className="h-4 w-4 opacity-90" />
+          <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
         </button>
 
         {/* Optional Token Input */}
-        <div className="rounded-lg border border-atlas-border bg-atlas-panel p-3.5">
+        <div className="rounded-xl border border-white/[0.09] bg-white/[0.03] p-4">
           <button
             type="button"
             onClick={() => setShowTokenInput((v) => !v)}
-            className="w-full flex items-center justify-between text-xs font-medium text-zinc-300"
+            aria-expanded={showTokenInput || Boolean(config?.auth_required)}
+            aria-controls="atlas-token-input"
+            className="flex w-full items-center justify-between gap-3 text-sm font-medium text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
-            <span className="flex items-center gap-2">
-              <Lock className="h-3.5 w-3.5 text-zinc-400" />
+            <span className="flex items-center gap-3">
+              <span className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.07] bg-white/[0.03]">
+                <Lock className="h-4 w-4 text-zinc-400" />
+              </span>
               Access Token {config?.auth_required ? "(Required)" : "(Optional)"}
             </span>
-            <span className="text-blue-400 flex items-center gap-1">
+            <span className="flex shrink-0 items-center gap-1 text-xs text-blue-300">
               {showTokenInput ? (
                 <>
                   Hide <ChevronUp className="h-3.5 w-3.5" />
@@ -146,53 +156,56 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
           </button>
 
           {(showTokenInput || config?.auth_required) && (
-            <div className="mt-3">
+            <div id="atlas-token-input" className="mt-4 border-t border-white/[0.08] pt-4">
               <input
                 type="password"
                 value={token}
                 onChange={(e) => onTokenChange(e.target.value)}
                 placeholder="Enter ATLAS_TOKEN if enabled"
                 autoComplete="off"
-                className="w-full rounded-md bg-black border border-atlas-border px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-blue-500"
+                aria-label="Access token"
+                className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-400/20"
               />
             </div>
           )}
         </div>
 
         {/* Backend Status Card */}
-        <div className="rounded-lg border border-atlas-border bg-atlas-panel p-3.5 space-y-3">
-          <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-2 text-zinc-400 font-medium">
-              <Server className="h-3.5 w-3.5 text-zinc-400" />
+        <div className="space-y-4 rounded-xl border border-white/[0.09] bg-white/[0.03] p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-3 text-sm font-medium text-zinc-300">
+              <span className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.07] bg-white/[0.03]">
+                <Server className="h-4 w-4 text-zinc-400" />
+              </span>
               Backend Node
             </span>
             {health ? (
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-blue-600/15 text-blue-400 border border-blue-500/30 font-medium">
-                <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/[0.08] px-2.5 py-1 text-xs font-medium text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 Ready
               </span>
             ) : (
-              <span className="px-2 py-0.5 rounded bg-zinc-900 text-zinc-500 border border-zinc-800 font-medium">
+              <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-400">
                 Connecting...
               </span>
             )}
           </div>
 
           {health && (
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded-md bg-black p-2.5 border border-atlas-border">
-                <p className="text-zinc-500 flex items-center gap-1.5">
-                  <Cpu className="h-3.5 w-3.5" /> Hardware
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(148px,1fr))] gap-2">
+              <div className="min-w-0 rounded-xl border border-white/[0.08] bg-black/30 p-3.5">
+                <p className="flex items-center gap-2 text-xs font-medium text-zinc-500">
+                  <Cpu className="h-3.5 w-3.5 text-zinc-400" /> Hardware
                 </p>
-                <p className="mt-1 font-medium text-zinc-200 truncate">
+                <p className="mt-2 truncate text-[13px] font-medium text-zinc-200">
                   {health.gpu_name || health.device.toUpperCase()}
                 </p>
               </div>
-              <div className="rounded-md bg-black p-2.5 border border-atlas-border">
-                <p className="text-zinc-500 flex items-center gap-1.5">
-                  <Layers className="h-3.5 w-3.5" /> Pipeline
+              <div className="min-w-0 rounded-xl border border-white/[0.08] bg-black/30 p-3.5">
+                <p className="flex items-center gap-2 text-xs font-medium text-zinc-500">
+                  <Layers className="h-3.5 w-3.5 text-zinc-400" /> Pipeline
                 </p>
-                <p className="mt-1 font-medium text-zinc-200 truncate">
+                <p className="mt-2 truncate text-[13px] font-medium text-zinc-200">
                   {health.yolo_model} {health.sam_enabled ? "+ SAM2" : ""}
                 </p>
               </div>
@@ -201,8 +214,8 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         </div>
       </div>
 
-      <p className="text-center text-[11px] text-zinc-600 mt-6">
-        Video frames are processed in memory only. Microphone audio is never captured.
+      <p className="relative mx-auto mt-8 max-w-lg text-center text-xs leading-5 text-zinc-500">
+        Video stays in memory. Microphone audio is never captured.
       </p>
     </div>
   );

@@ -63,6 +63,7 @@ export const App: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<CameraStageHandle>(null);
 
+  const [isSplashVisible, setIsSplashVisible] = useState(true);
   const [token, setToken] = useState<string>(getInitialToken);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [config, setConfig] = useState<ConfigResponse | null>(null);
@@ -102,6 +103,11 @@ export const App: React.FC = () => {
     token,
     settings,
   });
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setIsSplashVisible(false), 1200);
+    return () => window.clearTimeout(timeout);
+  }, []);
 
   useEffect(() => {
     const apiBase = getApiBase();
@@ -219,6 +225,38 @@ export const App: React.FC = () => {
       window.setTimeout(() => setSnapshotSaved(false), 1100);
     }
   }, []);
+
+  if (isSplashVisible) {
+    return (
+      <div
+        className="atlas-splash relative grid min-h-full w-full place-items-center overflow-hidden bg-[#07090d]"
+        role="status"
+        aria-label="Starting ATLAS Visual Intelligence"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-blue-950/40 via-[#07090d] to-[#07090d]"
+        />
+        <div className="relative flex flex-col items-center px-6">
+          <img
+            src="/atlas-wordmark.png"
+            alt="ATLAS"
+            className="atlas-splash-logo h-14 w-auto select-none object-contain sm:h-16"
+            draggable={false}
+          />
+          <div
+            aria-hidden="true"
+            className="mt-10 h-px w-36 overflow-hidden rounded-full bg-blue-950"
+          >
+            <span className="atlas-splash-progress block h-full w-full origin-left bg-blue-400" />
+          </div>
+          <p className="mt-4 text-[10px] font-medium uppercase tracking-[0.2em] text-zinc-500">
+            Initializing visual intelligence
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (!camera.isActive) {
     return (
