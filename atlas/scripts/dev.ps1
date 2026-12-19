@@ -53,10 +53,13 @@ $TunnelLogErr = [System.IO.Path]::GetTempFileName()
 function Print-QrCode {
     param([string]$Url)
     try {
+        $prevOutEnc = [Console]::OutputEncoding
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
         $prevEnc = $env:PYTHONIOENCODING
         $env:PYTHONIOENCODING = "utf-8"
         & $VenvPython -c "import sys, qrcode; qr = qrcode.QRCode(border=1); qr.add_data(sys.argv[1]); qr.make(fit=True); qr.print_ascii(invert=True)" $Url 2>$null
         $env:PYTHONIOENCODING = $prevEnc
+        [Console]::OutputEncoding = $prevOutEnc
     } catch {
         # Ignore if qrcode package not installed yet
     }
@@ -78,7 +81,7 @@ function Stop-AllChildren {
 
 try {
     Write-Host "==================================================" -ForegroundColor Cyan
-    Write-Host " ATLAS Visual Intelligence — Dev Launcher" -ForegroundColor Cyan
+    Write-Host " ATLAS Visual Intelligence - Dev Launcher" -ForegroundColor Cyan
     Write-Host "==================================================" -ForegroundColor Cyan
 
     # 1. Start FastAPI backend
