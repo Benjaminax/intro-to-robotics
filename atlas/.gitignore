@@ -1,0 +1,17 @@
+# Environments & Secrets
+.env
+backend/.venv/
+backend/debug_frames/
+
+# Python caches & downloaded model weights
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.pt
+*.pt.*
+*.part
+
+# Frontend build & packages
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
