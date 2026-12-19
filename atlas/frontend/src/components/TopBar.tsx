@@ -81,6 +81,12 @@ export const TopBar: React.FC<TopBarProps> = ({
     <header className="pointer-events-auto flex items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 bg-gradient-to-b from-black/90 via-black/55 to-transparent">
       {/* Left status pills */}
       <div className="flex items-center gap-1.5 min-w-0">
+        <img
+          src="/atlas-wordmark.png"
+          alt="ATLAS."
+          className="hidden sm:block h-4 w-auto object-contain mr-1 select-none"
+          draggable={false}
+        />
         {isCameraActive && (
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/85 border border-red-500/40 text-red-300 text-xs font-semibold shrink-0">
             <Video className="h-3.5 w-3.5 text-red-500" />

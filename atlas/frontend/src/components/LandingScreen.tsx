@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import {
   AlertTriangle,
-  Aperture,
   ArrowRight,
   Camera,
   ChevronDown,
@@ -47,18 +46,16 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
       <div className="max-w-md w-full mx-auto flex flex-col gap-5 my-auto">
         {/* Brand Header */}
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-lg bg-blue-600/15 border border-blue-500/30 flex items-center justify-center">
-              <Aperture className="h-5 w-5 text-blue-500" />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-[11px] font-semibold tracking-[0.18em] uppercase text-blue-500">
-                ATLAS
-              </span>
-              <span className="text-xs font-medium text-zinc-400">
-                Visual Intelligence System
-              </span>
-            </div>
+          <div className="flex items-center justify-between gap-3">
+            <img
+              src="/atlas-wordmark.png"
+              alt="ATLAS."
+              className="h-8 w-auto object-contain select-none"
+              draggable={false}
+            />
+            <span className="text-[11px] font-semibold tracking-[0.14em] uppercase text-blue-500 border border-blue-500/30 bg-blue-600/10 px-2 py-0.5 rounded">
+              Visual Intelligence
+            </span>
           </div>
 
           <div className="pt-1">
