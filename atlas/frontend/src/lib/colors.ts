@@ -1,16 +1,16 @@
 const TRACK_PALETTE = [
-  "#38BDF8", // sky
-  "#34D399", // emerald
-  "#FBBF24", // amber
-  "#F472B6", // pink
-  "#A78BFA", // violet
-  "#FB7185", // rose
-  "#2DD4BF", // teal
-  "#FB923C", // orange
-  "#60A5FA", // blue
-  "#A3E635", // lime
-  "#E879F9", // fuchsia
-  "#22D3EE", // cyan
+  "#3B82F6", // blue
+  "#10B981", // emerald
+  "#F59E0B", // amber
+  "#EC4899", // pink
+  "#06B6D4", // cyan
+  "#8B5CF6", // violet
+  "#F97316", // orange
+  "#84CC16", // lime
+  "#60A5FA", // light blue
+  "#14B8A6", // teal
+  "#F43F5E", // rose
+  "#EAB308", // yellow
 ];
 
 /**
@@ -26,7 +26,7 @@ export function getTrackColor(trackId: number | null, classId = 0): string {
 export function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.replace("#", "");
   if (clean.length !== 6) {
-    return `rgba(56, 189, 248, ${alpha})`;
+    return `rgba(59, 130, 246, ${alpha})`;
   }
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);

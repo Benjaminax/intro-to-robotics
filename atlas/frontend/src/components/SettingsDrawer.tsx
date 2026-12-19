@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { X } from "lucide-react";
+import { Camera, Cpu, Filter, SlidersHorizontal, X } from "lucide-react";
 import { VideoDeviceInfo } from "../hooks/useCamera";
 import { VisionSettings } from "../types/vision";
 
@@ -66,15 +66,20 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     : Array.from(new Set([...settings.classes, ...QUICK_CLASSES]));
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm">
-      <div className="w-full max-w-sm h-full bg-atlas-panel border-l border-atlas-border text-slate-100 flex flex-col shadow-2xl">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm">
+      <div className="w-full max-w-sm h-full bg-atlas-panel border-l border-atlas-border text-zinc-100 flex flex-col shadow-2xl">
         {/* Drawer Header */}
-        <div className="flex items-center justify-between px-4 py-3.5 border-b border-atlas-border">
-          <h2 className="text-base font-bold tracking-tight">Vision Settings</h2>
+        <div className="flex items-center justify-between px-4 py-3.5 border-b border-atlas-border bg-black">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-blue-500" />
+            <h2 className="text-sm font-semibold tracking-tight uppercase">
+              Pipeline Settings
+            </h2>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="h-8 w-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300"
+            className="h-8 w-8 rounded-md bg-atlas-panel border border-atlas-border hover:border-zinc-600 flex items-center justify-center text-zinc-300"
             aria-label="Close settings"
           >
             <X className="h-4 w-4" />
@@ -86,8 +91,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           {/* Confidence Threshold */}
           <div>
             <div className="flex justify-between mb-1.5">
-              <label className="font-medium text-slate-300">Confidence Threshold</label>
-              <span className="font-mono text-sky-300">{settings.conf.toFixed(2)}</span>
+              <label className="font-medium text-zinc-300">Confidence Threshold</label>
+              <span className="font-mono text-blue-400 tabular-nums">
+                {settings.conf.toFixed(2)}
+              </span>
             </div>
             <input
               type="range"
@@ -96,15 +103,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               step={0.05}
               value={settings.conf}
               onChange={(e) => update({ conf: parseFloat(e.target.value) })}
-              className="w-full accent-sky-400"
+              className="w-full accent-blue-600"
             />
           </div>
 
           {/* IoU Threshold */}
           <div>
             <div className="flex justify-between mb-1.5">
-              <label className="font-medium text-slate-300">IoU NMS Threshold</label>
-              <span className="font-mono text-sky-300">{settings.iou.toFixed(2)}</span>
+              <label className="font-medium text-zinc-300">IoU NMS Threshold</label>
+              <span className="font-mono text-blue-400 tabular-nums">
+                {settings.iou.toFixed(2)}
+              </span>
             </div>
             <input
               type="range"
@@ -113,23 +122,23 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               step={0.05}
               value={settings.iou}
               onChange={(e) => update({ iou: parseFloat(e.target.value) })}
-              className="w-full accent-sky-400"
+              className="w-full accent-blue-600"
             />
           </div>
 
           {/* Stream FPS */}
           <div>
-            <label className="block font-medium text-slate-300 mb-2">Target Send FPS</label>
+            <label className="block font-medium text-zinc-300 mb-2">Target Send FPS</label>
             <div className="grid grid-cols-6 gap-1.5">
               {FPS_OPTIONS.map((fps) => (
                 <button
                   key={fps}
                   type="button"
                   onClick={() => update({ fps })}
-                  className={`py-1.5 rounded-lg text-xs font-mono border transition ${
+                  className={`py-1.5 rounded-md text-xs font-mono border transition ${
                     settings.fps === fps
-                      ? "bg-sky-500/20 border-sky-400 text-sky-300 font-bold"
-                      : "bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500"
+                      ? "bg-blue-600 border-blue-500 text-white font-semibold"
+                      : "bg-black border-atlas-border text-zinc-400 hover:border-zinc-600"
                   }`}
                 >
                   {fps}
@@ -140,7 +149,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
           {/* Capture Resolution */}
           <div>
-            <label className="block font-medium text-slate-300 mb-2">
+            <label className="block font-medium text-zinc-300 mb-2">
               Frame Resolution (Longest Side)
             </label>
             <div className="grid grid-cols-4 gap-1.5">
@@ -149,10 +158,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   key={res}
                   type="button"
                   onClick={() => update({ resolution: res })}
-                  className={`py-1.5 rounded-lg text-xs font-mono border transition ${
+                  className={`py-1.5 rounded-md text-xs font-mono border transition ${
                     settings.resolution === res
-                      ? "bg-sky-500/20 border-sky-400 text-sky-300 font-bold"
-                      : "bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500"
+                      ? "bg-blue-600 border-blue-500 text-white font-semibold"
+                      : "bg-black border-atlas-border text-zinc-400 hover:border-zinc-600"
                   }`}
                 >
                   {res}px
@@ -162,24 +171,24 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </div>
 
           {/* Toggles */}
-          <div className="space-y-3 pt-1">
-            <label className="flex items-center justify-between cursor-pointer">
+          <div className="space-y-3 pt-1 border-t border-atlas-border">
+            <label className="flex items-center justify-between cursor-pointer pt-2">
               <div>
-                <p className="font-medium text-slate-200">ByteTrack Tracking</p>
-                <p className="text-xs text-slate-400">Persistent track IDs across frames</p>
+                <p className="font-medium text-zinc-200">ByteTrack Tracking</p>
+                <p className="text-xs text-zinc-500">Persistent track IDs across frames</p>
               </div>
               <input
                 type="checkbox"
                 checked={settings.trackingEnabled}
                 onChange={(e) => update({ trackingEnabled: e.target.checked })}
-                className="h-5 w-5 accent-sky-400 rounded"
+                className="h-4 w-4 accent-blue-600 rounded"
               />
             </label>
 
             <label className="flex items-center justify-between cursor-pointer">
               <div>
-                <p className="font-medium text-slate-200">SAM2 Tap-to-Segment</p>
-                <p className="text-xs text-slate-400">
+                <p className="font-medium text-zinc-200">SAM2 Tap-to-Segment</p>
+                <p className="text-xs text-zinc-500">
                   {samEnabledOnServer
                     ? "Tap any object or point to segment"
                     : "Disabled on server"}
@@ -190,24 +199,24 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 disabled={!samEnabledOnServer}
                 checked={settings.masksEnabled && samEnabledOnServer}
                 onChange={(e) => update({ masksEnabled: e.target.checked })}
-                className="h-5 w-5 accent-sky-400 rounded disabled:opacity-40"
+                className="h-4 w-4 accent-blue-600 rounded disabled:opacity-40"
               />
             </label>
           </div>
 
           {/* Video Fit Mode */}
           <div>
-            <label className="block font-medium text-slate-300 mb-2">Preview Fit</label>
+            <label className="block font-medium text-zinc-300 mb-2">Preview Fit</label>
             <div className="grid grid-cols-2 gap-2">
               {(["contain", "cover"] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   onClick={() => update({ fitMode: mode })}
-                  className={`py-1.5 rounded-lg text-xs capitalize border transition ${
+                  className={`py-1.5 rounded-md text-xs capitalize border transition ${
                     settings.fitMode === mode
-                      ? "bg-sky-500/20 border-sky-400 text-sky-300 font-semibold"
-                      : "bg-slate-900 border-slate-700 text-slate-400"
+                      ? "bg-blue-600 border-blue-500 text-white font-semibold"
+                      : "bg-black border-atlas-border text-zinc-400 hover:border-zinc-600"
                   }`}
                 >
                   {mode}
@@ -218,11 +227,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
           {/* YOLO Model Selector */}
           <div>
-            <label className="block font-medium text-slate-300 mb-1.5">YOLO Model</label>
+            <label className="flex items-center gap-1.5 font-medium text-zinc-300 mb-1.5">
+              <Cpu className="h-3.5 w-3.5 text-blue-400" /> YOLO Model
+            </label>
             <select
               value={settings.model}
               onChange={(e) => update({ model: e.target.value })}
-              className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-sky-400"
+              className="w-full rounded-md bg-black border border-atlas-border px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-blue-500"
             >
               {(availableModels.length > 0
                 ? availableModels
@@ -238,13 +249,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           {/* Camera Device Picker */}
           {devices.length > 0 && (
             <div>
-              <label className="block font-medium text-slate-300 mb-1.5">
-                Camera Device ({devices.length})
+              <label className="flex items-center gap-1.5 font-medium text-zinc-300 mb-1.5">
+                <Camera className="h-3.5 w-3.5 text-blue-400" /> Camera Device ({devices.length})
               </label>
               <select
                 value={selectedDeviceId ?? ""}
                 onChange={(e) => onSelectDevice(e.target.value)}
-                className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-sky-400"
+                className="w-full rounded-md bg-black border border-atlas-border px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-blue-500"
               >
                 {devices.map((d) => (
                   <option key={d.deviceId} value={d.deviceId}>
@@ -258,14 +269,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           {/* Class Filter */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="font-medium text-slate-300">
-                Class Filter {settings.classes.length > 0 ? `(${settings.classes.length})` : "(All)"}
+              <label className="flex items-center gap-1.5 font-medium text-zinc-300">
+                <Filter className="h-3.5 w-3.5 text-blue-400" /> Class Filter{" "}
+                {settings.classes.length > 0 ? `(${settings.classes.length})` : "(All)"}
               </label>
               {settings.classes.length > 0 && (
                 <button
                   type="button"
                   onClick={() => update({ classes: [] })}
-                  className="text-xs text-sky-400 hover:underline"
+                  className="text-xs text-blue-400 hover:underline"
                 >
                   Clear all
                 </button>
@@ -275,8 +287,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               type="text"
               value={classSearch}
               onChange={(e) => setClassSearch(e.target.value)}
-              placeholder="Search COCO classes (e.g. person, cup)..."
-              className="w-full mb-2 rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+              placeholder="Filter classes (e.g. person, cup)..."
+              className="w-full mb-2 rounded-md bg-black border border-atlas-border px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-blue-500"
             />
             <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
               {displayClasses.slice(0, 30).map((cls) => {
@@ -288,8 +300,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     onClick={() => toggleClass(cls)}
                     className={`px-2 py-1 rounded-md text-xs border transition ${
                       active
-                        ? "bg-sky-500/20 border-sky-400 text-sky-200 font-semibold"
-                        : "bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500"
+                        ? "bg-blue-600 border-blue-500 text-white font-semibold"
+                        : "bg-black border-atlas-border text-zinc-400 hover:border-zinc-600"
                     }`}
                   >
                     {cls}

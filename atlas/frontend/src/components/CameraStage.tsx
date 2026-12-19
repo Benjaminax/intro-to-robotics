@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { Crosshair, Loader2, X } from "lucide-react";
 import { clientPointToFramePoint, drawVisionOverlay } from "../lib/drawOverlay";
 import { ActiveMask, DetectionItem } from "../types/vision";
 
@@ -192,7 +192,7 @@ export const CameraStage: React.FC<CameraStageProps> = ({
       {/* Tap-to-segment status / clear pill */}
       <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 flex items-center gap-2 z-10">
         {isSegmenting && (
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950/85 border border-sky-400/50 text-sky-300 text-xs font-medium shadow-lg">
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-black/90 border border-blue-500/50 text-blue-400 text-xs font-medium shadow-lg">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             <span>Segmenting (SAM2)...</span>
           </div>
@@ -202,20 +202,21 @@ export const CameraStage: React.FC<CameraStageProps> = ({
           <button
             type="button"
             onClick={onClearMask}
-            className="pointer-events-auto flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950/85 border border-slate-600/70 hover:border-sky-400 text-slate-200 text-xs font-medium shadow-lg active:scale-95 transition"
+            className="pointer-events-auto flex items-center gap-1.5 px-3 py-1 rounded-md bg-black/90 border border-blue-500/40 hover:border-blue-400 text-zinc-100 text-xs font-medium shadow-lg active:scale-95 transition"
           >
             <span>
               Mask {activeMask.trackId !== null ? `#${activeMask.trackId}` : ""} (
               {Math.round(activeMask.mask.score * 100)}%)
             </span>
-            <X className="h-3.5 w-3.5 text-slate-400" />
+            <X className="h-3.5 w-3.5 text-zinc-400" />
           </button>
         )}
       </div>
 
       {masksEnabled && !activeMask && !isSegmenting && detections.length > 0 && (
-        <div className="pointer-events-none hidden sm:block absolute bottom-4 right-4 px-2.5 py-1 rounded-lg bg-slate-950/65 border border-slate-800 text-[11px] text-slate-400">
-          Tap any object to segment with SAM2
+        <div className="pointer-events-none hidden sm:flex items-center gap-1.5 absolute bottom-4 right-4 px-2.5 py-1 rounded-md bg-black/80 border border-atlas-border text-[11px] text-zinc-400">
+          <Crosshair className="h-3 w-3 text-blue-400" />
+          <span>Click any object to segment</span>
         </div>
       )}
     </div>

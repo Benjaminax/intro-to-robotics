@@ -154,7 +154,7 @@ export function drawVisionOverlay(
   const t = computeVideoTransform(cssWidth, cssHeight, frameWidth, frameHeight, fitMode, mirrored);
 
   ctx.save();
-  ctx.font = "600 12px ui-sans-serif, system-ui, -apple-system, sans-serif";
+  ctx.font = '600 12px "Inter Tight", system-ui, -apple-system, sans-serif';
   ctx.textBaseline = "middle";
 
   for (const det of detections) {
@@ -212,9 +212,9 @@ export function drawVisionOverlay(
     const pillX = Math.max(4, Math.min(cssWidth - pillW - 4, x1));
     const pillY = y1 - pillH - 4 >= 4 ? y1 - pillH - 4 : Math.min(cssHeight - pillH - 4, y1 + 4);
 
-    ctx.fillStyle = "rgba(7, 11, 18, 0.86)";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.88)";
     ctx.beginPath();
-    ctx.roundRect(pillX, pillY, pillW, pillH, 5);
+    ctx.roundRect(pillX, pillY, pillW, pillH, 4);
     ctx.fill();
 
     ctx.lineWidth = 1.25;
@@ -237,7 +237,7 @@ export function drawVisionOverlay(
     const px = mapX(tapIndicator.x, t);
     const py = mapY(tapIndicator.y, t);
     const radius = 10 + age * 22;
-    ctx.strokeStyle = `rgba(56, 189, 248, ${1 - age})`;
+    ctx.strokeStyle = `rgba(59, 130, 246, ${1 - age})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(px, py, radius, 0, Math.PI * 2);
