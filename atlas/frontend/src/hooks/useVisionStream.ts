@@ -18,7 +18,7 @@ const INITIAL_METRICS: StreamMetrics = {
   clientFps: 0,
   rttMs: 0,
   serverMs: 0,
-  timings: { decode_ms: 0, detect_ms: 0, track_ms: 0, serialize_ms: 0 },
+  timings: { decode_ms: 0, detect_ms: 0, track_ms: 0, segment_ms: 0, serialize_ms: 0 },
   droppedFrames: 0,
   framesSent: 0,
   framesReceived: 0,
@@ -74,7 +74,6 @@ export function useVisionStream({
   const settingsRef = useRef<VisionSettings>(settings);
   settingsRef.current = settings;
 
-  // Backpressure & capture refs
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const inFlightRef = useRef(false);
   const lastSentAtRef = useRef(0);
@@ -95,6 +94,7 @@ export function useVisionStream({
       classes: cfg.classes.length > 0 ? cfg.classes : [],
       tracking_enabled: cfg.trackingEnabled,
       masks_enabled: cfg.masksEnabled,
+      mask_tracking: cfg.maskTracking,
       model: cfg.model,
     });
   }, []);
@@ -108,11 +108,9 @@ export function useVisionStream({
       recvCountRef.current += 1;
       lastFrameIdRef.current = frameMsg.frame_id;
 
-      // Compute RTT from the oldest tracked send timestamp
       const sentAt = sentTimestampsRef.current.shift();
       const rtt = sentAt !== undefined ? Math.max(1, now - sentAt) : 0;
 
-      // Rolling 1-second FPS counter
       recvTimestampsRef.current.push(now);
       while (
         recvTimestampsRef.current.length > 0 &&
@@ -125,6 +123,27 @@ export function useVisionStream({
       setScene(frameMsg.scene);
       setFrameSize({ width: frameMsg.width, height: frameMsg.height });
       setLastFrameId(frameMsg.frame_id);
+
+      // Update persistent SAM2 tracked mask if included in frame_result
+      if (frameMsg.active_mask) {
+        setActiveMask({
+          mask: frameMsg.active_mask,
+          width: frameMsg.width,
+          height: frameMsg.height,
+          trackId: frameMsg.active_mask_track_id ?? null,
+          trackingLocked: true,
+          receivedAt: now,
+        });
+        setSelectedTrackId(frameMsg.active_mask_track_id ?? null);
+      } else if (
+        frameMsg.active_mask_track_id === null &&
+        settingsRef.current.maskTracking
+      ) {
+        // Only clear automatically if server stopped tracking a previously locked track
+        setActiveMask((prev) => (prev?.trackingLocked ? null : prev));
+        setSelectedTrackId((prev) => (prev !== null ? null : prev));
+      }
+
       setMetrics((prev) => ({
         ...prev,
         clientFps: recvTimestampsRef.current.length,
@@ -145,6 +164,7 @@ export function useVisionStream({
         width: msg.width,
         height: msg.height,
         trackId: msg.track_id,
+        trackingLocked: msg.tracking_locked,
         receivedAt: now,
       });
       setSelectedTrackId(msg.track_id);
@@ -161,7 +181,6 @@ export function useVisionStream({
     }
   }, []);
 
-  // Create WebSocket client once
   useEffect(() => {
     const client = new VisionWsClient({
       token,
@@ -226,6 +245,7 @@ export function useVisionStream({
         frame_id: lastFrameIdRef.current || undefined,
         track_id: trackId ?? undefined,
         point: point ?? undefined,
+        track_across_frames: settingsRef.current.maskTracking,
       });
     },
     []
@@ -234,9 +254,9 @@ export function useVisionStream({
   const clearMask = useCallback(() => {
     setActiveMask(null);
     setSelectedTrackId(null);
+    clientRef.current?.sendJson({ type: "clear_mask" });
   }, []);
 
-  // Main frame capture loop with 150ms backpressure rule
   useEffect(() => {
     if (!isCameraActive || connectionState !== "connected") {
       return;
@@ -266,7 +286,6 @@ export function useVisionStream({
         return;
       }
 
-      // Backpressure rule: do not send until previous result arrives or 150ms timeout elapses
       if (inFlightRef.current && now - lastSentAtRef.current < BACKPRESSURE_TIMEOUT_MS) {
         return;
       }
@@ -275,7 +294,6 @@ export function useVisionStream({
       }
 
       if (inFlightRef.current) {
-        // Previous request timed out (>150ms); allow replacement frame and count drop
         droppedRef.current += 1;
         if (sentTimestampsRef.current.length > 2) {
           sentTimestampsRef.current.shift();

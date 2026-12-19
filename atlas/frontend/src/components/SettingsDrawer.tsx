@@ -202,6 +202,37 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 className="h-4 w-4 accent-blue-600 rounded disabled:opacity-40"
               />
             </label>
+
+            <label className="flex items-center justify-between cursor-pointer">
+              <div>
+                <p className="font-medium text-zinc-200">Persistent Mask Tracking</p>
+                <p className="text-xs text-zinc-500">
+                  Follow tapped object mask across frames
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                disabled={!samEnabledOnServer || !settings.masksEnabled}
+                checked={settings.maskTracking && settings.masksEnabled && samEnabledOnServer}
+                onChange={(e) => update({ maskTracking: e.target.checked })}
+                className="h-4 w-4 accent-blue-600 rounded disabled:opacity-40"
+              />
+            </label>
+
+            <label className="flex items-center justify-between cursor-pointer">
+              <div>
+                <p className="font-medium text-zinc-200">Zone Entry Audio Chime</p>
+                <p className="text-xs text-zinc-500">
+                  Play subtle beep when a track enters drawn zone
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.zoneBeep}
+                onChange={(e) => update({ zoneBeep: e.target.checked })}
+                className="h-4 w-4 accent-blue-600 rounded"
+              />
+            </label>
           </div>
 
           {/* Video Fit Mode */}

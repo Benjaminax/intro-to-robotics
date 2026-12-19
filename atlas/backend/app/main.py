@@ -6,6 +6,7 @@ import logging
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional
 
 import fastapi
@@ -13,12 +14,13 @@ import torch
 import ultralytics
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings, get_settings
 from app.schemas import ConfigResponse, HealthResponse
-from app.vision.detector import SUPPORTED_YOLO_MODELS
+from app.vision.detector import discover_available_models
 from app.vision.pipeline import VisionPipeline
-from app.ws import router as ws_router
+from app.ws import TelemetryHub, router as ws_router
 
 
 def _configure_logging(level: str) -> None:
@@ -44,6 +46,7 @@ def create_app(
         app.state.settings = settings
         app.state.pipeline = pipeline
         app.state.executor = executor
+        app.state.telemetry_hub = TelemetryHub()
 
         logger.info("Starting ATLAS Visual Intelligence backend...")
         pipeline.startup()
@@ -55,7 +58,7 @@ def create_app(
 
     app = FastAPI(
         title="ATLAS Visual Intelligence",
-        version="1.0.0",
+        version="1.1.0",
         lifespan=lifespan,
     )
 
@@ -70,8 +73,7 @@ def create_app(
 
     app.include_router(ws_router)
 
-    @app.get("/health", response_model=HealthResponse)
-    async def health() -> HealthResponse:
+    async def _health_payload() -> HealthResponse:
         pipeline: VisionPipeline = app.state.pipeline
         cuda_avail = torch.cuda.is_available()
         gpu_name: Optional[str] = None
@@ -109,14 +111,13 @@ def create_app(
             },
         )
 
-    @app.get("/config", response_model=ConfigResponse)
-    async def config() -> ConfigResponse:
+    async def _config_payload() -> ConfigResponse:
         pipeline: VisionPipeline = app.state.pipeline
         names_dict = pipeline.detector.class_names
         ordered_names = [names_dict[k] for k in sorted(names_dict.keys())]
         return ConfigResponse(
             yolo_model=pipeline.detector.active_model_name,
-            available_yolo_models=SUPPORTED_YOLO_MODELS,
+            available_yolo_models=discover_available_models(),
             sam_model=pipeline.segmenter.active_model_name,
             sam_enabled=settings.sam_enabled,
             conf_threshold=settings.conf_threshold,
@@ -125,6 +126,31 @@ def create_app(
             auth_required=bool(settings.token),
             class_names=ordered_names,
         )
+
+    @app.get("/health", response_model=HealthResponse)
+    async def health() -> HealthResponse:
+        return await _health_payload()
+
+    @app.get("/config", response_model=ConfigResponse)
+    async def config() -> ConfigResponse:
+        return await _config_payload()
+
+    # Also expose /api/* aliases so production single-server mode works identically to Vite proxy
+    @app.get("/api/health", response_model=HealthResponse, include_in_schema=False)
+    async def api_health() -> HealthResponse:
+        return await _health_payload()
+
+    @app.get("/api/config", response_model=ConfigResponse, include_in_schema=False)
+    async def api_config() -> ConfigResponse:
+        return await _config_payload()
+
+    if settings.serve_static:
+        dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+        if dist_dir.is_dir():
+            app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="frontend")
+            logger.info("Serving production frontend bundle from %s", dist_dir)
+        else:
+            logger.warning("ATLAS_SERVE_STATIC=true but %s does not exist.", dist_dir)
 
     return app
 

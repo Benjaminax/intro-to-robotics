@@ -15,6 +15,7 @@ class DetectionItem(BaseModel):
     class_name: str
     conf: float = Field(ge=0.0, le=1.0)
     box: List[float] = Field(min_length=4, max_length=4)  # [x1, y1, x2, y2]
+    keypoints: Optional[List[List[float]]] = None  # [[x, y, conf], ...] for pose models
 
 
 class SceneSummary(BaseModel):
@@ -30,39 +31,12 @@ class StageTimings(BaseModel):
     decode_ms: float = 0.0
     detect_ms: float = 0.0
     track_ms: float = 0.0
+    segment_ms: float = 0.0
     serialize_ms: float = 0.0
 
 
-class FrameResultMessage(BaseModel):
-    """Server-to-client detection + tracking result for a streamed frame."""
-
-    type: Literal["frame_result"] = "frame_result"
-    frame_id: int
-    server_ms: float
-    width: int
-    height: int
-    detections: List[DetectionItem] = Field(default_factory=list)
-    scene: SceneSummary = Field(default_factory=SceneSummary)
-    timings: StageTimings = Field(default_factory=StageTimings)
-
-
-class SegmentRequest(BaseModel):
-    """Client-to-server request to segment a tracked object or point via SAM2."""
-
-    type: Literal["segment"] = "segment"
-    frame_id: Optional[int] = None
-    track_id: Optional[int] = None
-    point: Optional[List[float]] = Field(default=None, min_length=2, max_length=2)
-
-    @model_validator(mode="after")
-    def _validate_target(self) -> "SegmentRequest":
-        if self.track_id is None and self.point is None:
-            raise ValueError("Either track_id or point must be provided for segmentation")
-        return self
-
-
 class RLEMask(BaseModel):
-    """Uncompressed column-major or row-major run-length encoding for compact mask transport."""
+    """Uncompressed row-major run-length encoding for compact mask transport."""
 
     size: List[int] = Field(min_length=2, max_length=2)  # [height, width]
     counts: List[int] = Field(default_factory=list)
@@ -78,6 +52,43 @@ class SegmentMaskData(BaseModel):
     rle: Optional[RLEMask] = None
 
 
+class FrameResultMessage(BaseModel):
+    """Server-to-client detection + tracking + optional tracked-mask result."""
+
+    type: Literal["frame_result"] = "frame_result"
+    frame_id: int
+    server_ms: float
+    width: int
+    height: int
+    detections: List[DetectionItem] = Field(default_factory=list)
+    scene: SceneSummary = Field(default_factory=SceneSummary)
+    timings: StageTimings = Field(default_factory=StageTimings)
+    active_mask: Optional[SegmentMaskData] = None
+    active_mask_track_id: Optional[int] = None
+
+
+class SegmentRequest(BaseModel):
+    """Client-to-server request to segment a tracked object or point via SAM2."""
+
+    type: Literal["segment"] = "segment"
+    frame_id: Optional[int] = None
+    track_id: Optional[int] = None
+    point: Optional[List[float]] = Field(default=None, min_length=2, max_length=2)
+    track_across_frames: bool = True
+
+    @model_validator(mode="after")
+    def _validate_target(self) -> "SegmentRequest":
+        if self.track_id is None and self.point is None:
+            raise ValueError("Either track_id or point must be provided for segmentation")
+        return self
+
+
+class ClearMaskRequest(BaseModel):
+    """Client-to-server request to stop persistent SAM2 mask tracking."""
+
+    type: Literal["clear_mask"] = "clear_mask"
+
+
 class SegmentResultMessage(BaseModel):
     """Server-to-client segmentation response."""
 
@@ -89,6 +100,7 @@ class SegmentResultMessage(BaseModel):
     height: int
     server_ms: float
     mask: SegmentMaskData
+    tracking_locked: bool = False
 
 
 class SessionSettingsUpdate(BaseModel):
@@ -100,6 +112,7 @@ class SessionSettingsUpdate(BaseModel):
     classes: Optional[List[str]] = None
     tracking_enabled: Optional[bool] = None
     masks_enabled: Optional[bool] = None
+    mask_tracking: Optional[bool] = None
     model: Optional[str] = None
 
 
@@ -112,6 +125,7 @@ class SettingsAckMessage(BaseModel):
     classes: Optional[List[str]] = None
     tracking_enabled: bool
     masks_enabled: bool
+    mask_tracking: bool = True
     model: str
 
 

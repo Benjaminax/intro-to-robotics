@@ -1,6 +1,6 @@
 import React from "react";
 import { ChevronDown, ChevronUp, Cpu, Gauge, Layers } from "lucide-react";
-import { ConnectionState, SceneSummary, StreamMetrics } from "../types/vision";
+import { ConnectionState, SceneSummary, StreamMetrics, ZoneStats } from "../types/vision";
 
 interface DashboardHudProps {
   open: boolean;
@@ -9,6 +9,8 @@ interface DashboardHudProps {
   metrics: StreamMetrics;
   scene: SceneSummary;
   frameSize: { width: number; height: number };
+  hasZone: boolean;
+  zoneStats: ZoneStats;
 }
 
 export const DashboardHud: React.FC<DashboardHudProps> = ({
@@ -18,6 +20,8 @@ export const DashboardHud: React.FC<DashboardHudProps> = ({
   metrics,
   scene,
   frameSize,
+  hasZone,
+  zoneStats,
 }) => {
   const sortedCounts = Object.entries(scene.counts).sort((a, b) => b[1] - a[1]);
 
@@ -90,7 +94,7 @@ export const DashboardHud: React.FC<DashboardHudProps> = ({
             </div>
 
             {/* Stage Timings & Stream Diagnostics */}
-            <div className="grid grid-cols-4 gap-1.5 text-[11px] font-mono tabular-nums">
+            <div className="grid grid-cols-5 gap-1.5 text-[11px] font-mono tabular-nums">
               <div className="rounded-md bg-black px-2 py-1.5 border border-atlas-border">
                 <div className="text-zinc-500 font-sans">Decode</div>
                 <div className="text-zinc-200">{metrics.timings.decode_ms.toFixed(1)}ms</div>
@@ -102,6 +106,10 @@ export const DashboardHud: React.FC<DashboardHudProps> = ({
               <div className="rounded-md bg-black px-2 py-1.5 border border-atlas-border">
                 <div className="text-zinc-500 font-sans">Track</div>
                 <div className="text-zinc-200">{metrics.timings.track_ms.toFixed(1)}ms</div>
+              </div>
+              <div className="rounded-md bg-black px-2 py-1.5 border border-atlas-border">
+                <div className="text-zinc-500 font-sans">SAM2</div>
+                <div className="text-zinc-200">{metrics.timings.segment_ms.toFixed(1)}ms</div>
               </div>
               <div className="rounded-md bg-black px-2 py-1.5 border border-atlas-border">
                 <div className="text-zinc-500 font-sans">Pack</div>
@@ -122,9 +130,17 @@ export const DashboardHud: React.FC<DashboardHudProps> = ({
               <span>
                 Dropped: <strong className="font-mono text-zinc-200">{metrics.droppedFrames}</strong>
               </span>
+              {hasZone && (
+                <span>
+                  Zone:{" "}
+                  <strong className="font-mono text-blue-400">
+                    {zoneStats.insideCount} ({zoneStats.entriesCount} total)
+                  </strong>
+                </span>
+              )}
               {metrics.lastSegmentMs !== null && (
                 <span>
-                  SAM2: <strong className="font-mono text-blue-400">{metrics.lastSegmentMs}ms</strong>
+                  Tap Seg: <strong className="font-mono text-blue-400">{metrics.lastSegmentMs}ms</strong>
                 </span>
               )}
             </div>

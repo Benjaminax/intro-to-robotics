@@ -1,4 +1,4 @@
-"""Vision pipeline orchestrating decode, YOLO detection, per-session ByteTrack, and SAM2."""
+"""Vision pipeline orchestrating decode, YOLO detection/pose, ByteTrack, and persistent SAM2."""
 
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ class SessionConfig:
     classes: Optional[List[str]] = None
     tracking_enabled: bool = True
     masks_enabled: bool = True
+    mask_tracking: bool = True
     model: str = "yolo26n.pt"
 
 
@@ -56,12 +57,24 @@ class VisionSession:
     latest_frame_id: int = 0
     latest_frame_bgr: Optional[np.ndarray] = None
     latest_detections: List[DetectionItem] = field(default_factory=list)
+    tracked_mask_id: Optional[int] = None
+    tracked_mask_data: Optional[SegmentMaskData] = None
+    tracked_mask_misses: int = 0
+
+    def clear_mask(self) -> None:
+        with self.lock:
+            self.tracked_mask_id = None
+            self.tracked_mask_data = None
+            self.tracked_mask_misses = 0
 
     def clear(self) -> None:
         """Release cached frame memory and reset tracker state on disconnect."""
         with self.lock:
             self.latest_frame_bgr = None
             self.latest_detections = []
+            self.tracked_mask_id = None
+            self.tracked_mask_data = None
+            self.tracked_mask_misses = 0
             self.tracker.reset()
 
 
@@ -73,6 +86,7 @@ def _untracked_to_items(raw: List[RawDetection]) -> List[DetectionItem]:
             class_name=d.class_name,
             conf=round(min(1.0, max(0.0, d.conf)), 4),
             box=[round(float(v), 1) for v in d.xyxy.tolist()],
+            keypoints=d.keypoints,
         )
         for d in raw
     ]
@@ -86,6 +100,7 @@ def _tracked_to_items(tracked: List[TrackedDetection]) -> List[DetectionItem]:
             class_name=t.class_name,
             conf=t.conf,
             box=t.box,
+            keypoints=t.keypoints,
         )
         for t in tracked
     ]
@@ -131,6 +146,7 @@ class VisionPipeline:
             classes=None,
             tracking_enabled=True,
             masks_enabled=self.settings.sam_enabled,
+            mask_tracking=True,
             model=self.detector.active_model_name,
         )
         tracker = SessionTracker(
@@ -166,8 +182,18 @@ class VisionPipeline:
                 session.config.tracking_enabled = bool(update.tracking_enabled)
                 if was_enabled and not session.config.tracking_enabled:
                     session.tracker.reset()
+                    session.tracked_mask_id = None
+                    session.tracked_mask_data = None
             if update.masks_enabled is not None:
                 session.config.masks_enabled = bool(update.masks_enabled)
+                if not session.config.masks_enabled:
+                    session.tracked_mask_id = None
+                    session.tracked_mask_data = None
+            if update.mask_tracking is not None:
+                session.config.mask_tracking = bool(update.mask_tracking)
+                if not session.config.mask_tracking:
+                    session.tracked_mask_id = None
+                    session.tracked_mask_data = None
             session.config.model = self.detector.active_model_name
             return SessionConfig(
                 conf=session.config.conf,
@@ -175,11 +201,12 @@ class VisionPipeline:
                 classes=list(session.config.classes) if session.config.classes else None,
                 tracking_enabled=session.config.tracking_enabled,
                 masks_enabled=session.config.masks_enabled,
+                mask_tracking=session.config.mask_tracking,
                 model=session.config.model,
             )
 
     def process_frame(self, session: VisionSession, jpeg_bytes: bytes) -> FrameResultMessage:
-        """Decode JPEG bytes, detect with YOLO, track with ByteTrack, and return JSON schema."""
+        """Decode JPEG bytes, detect with YOLO, track with ByteTrack, and optionally refresh SAM2."""
         t_start = time.perf_counter()
 
         # 1. Decode JPEG
@@ -201,16 +228,18 @@ class VisionPipeline:
                 classes=list(session.config.classes) if session.config.classes else None,
                 tracking_enabled=session.config.tracking_enabled,
                 masks_enabled=session.config.masks_enabled,
+                mask_tracking=session.config.mask_tracking,
                 model=session.config.model,
             )
+            tracked_mask_id = session.tracked_mask_id
+            cached_mask_data = session.tracked_mask_data
 
-        # Optional debug frame persistence (strictly off by default)
         if self.settings.debug_save_frames:
             out_dir = Path(self.settings.debug_frame_dir)
             out_dir.mkdir(parents=True, exist_ok=True)
             cv2.imwrite(str(out_dir / f"{session.session_id}_{frame_id}.jpg"), frame_bgr)
 
-        # 2. YOLO Detection
+        # 2. YOLO Detection / Pose
         t_det0 = time.perf_counter()
         raw_detections = self.detector.detect(
             frame_bgr=frame_bgr,
@@ -230,14 +259,55 @@ class VisionPipeline:
                 class_names=self.detector.class_names,
             )
             items = _tracked_to_items(tracked)
-            # Fall back to raw detections if tracker hasn't confirmed tracks yet on first frame
             if not items and raw_detections:
                 items = _untracked_to_items(raw_detections)
         else:
             items = _untracked_to_items(raw_detections)
         t_trk1 = time.perf_counter()
 
-        # 4. Cache latest frame only (replaces previous reference -> zero memory growth)
+        # 4. Optional Persistent SAM2 Mask Tracking (throttled every N frames)
+        t_seg0 = time.perf_counter()
+        active_mask: Optional[SegmentMaskData] = None
+        active_mask_tid: Optional[int] = None
+
+        if (
+            tracked_mask_id is not None
+            and cfg.masks_enabled
+            and cfg.mask_tracking
+            and self.settings.sam_enabled
+        ):
+            target_det = next((d for d in items if d.track_id == tracked_mask_id), None)
+            if target_det is not None:
+                with session.lock:
+                    session.tracked_mask_misses = 0
+                if frame_id % self.settings.sam_track_interval == 0 or cached_mask_data is None:
+                    try:
+                        refreshed = self.segmenter.segment(
+                            frame_bgr=frame_bgr,
+                            bbox=target_det.box,
+                        )
+                        with session.lock:
+                            session.tracked_mask_data = refreshed
+                        active_mask = refreshed
+                    except Exception as exc:
+                        logger.warning("Persistent SAM2 update failed: %s", exc)
+                        active_mask = cached_mask_data
+                else:
+                    active_mask = cached_mask_data
+                active_mask_tid = tracked_mask_id
+            else:
+                with session.lock:
+                    session.tracked_mask_misses += 1
+                    if session.tracked_mask_misses > 15:
+                        session.tracked_mask_id = None
+                        session.tracked_mask_data = None
+                        session.tracked_mask_misses = 0
+                    else:
+                        active_mask = session.tracked_mask_data
+                        active_mask_tid = session.tracked_mask_id
+        t_seg1 = time.perf_counter()
+
+        # 5. Cache latest frame only (replaces previous reference -> zero memory growth)
         t_ser0 = time.perf_counter()
         with session.lock:
             session.latest_frame_id = frame_id
@@ -250,6 +320,7 @@ class VisionPipeline:
         decode_ms = (t_dec1 - t_dec0) * 1000.0
         detect_ms = (t_det1 - t_det0) * 1000.0
         track_ms = (t_trk1 - t_trk0) * 1000.0
+        segment_ms = (t_seg1 - t_seg0) * 1000.0
         serialize_ms = (t_ser1 - t_ser0) * 1000.0
         total_ms = (t_ser1 - t_start) * 1000.0
 
@@ -264,8 +335,11 @@ class VisionPipeline:
                 decode_ms=round(decode_ms, 2),
                 detect_ms=round(detect_ms, 2),
                 track_ms=round(track_ms, 2),
+                segment_ms=round(segment_ms, 2),
                 serialize_ms=round(serialize_ms, 2),
             ),
+            active_mask=active_mask,
+            active_mask_track_id=active_mask_tid,
         )
 
     def segment_latest(
@@ -278,6 +352,7 @@ class VisionPipeline:
             frame_id = session.latest_frame_id
             detections = list(session.latest_detections)
             masks_enabled = session.config.masks_enabled
+            mask_tracking = session.config.mask_tracking
 
         if not masks_enabled or not self.settings.sam_enabled:
             raise RuntimeError("Masks are disabled for this session.")
@@ -302,6 +377,16 @@ class VisionPipeline:
         h, w = frame_bgr.shape[:2]
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
+        tracking_locked = False
+        if req.track_id is not None and req.track_across_frames and mask_tracking:
+            with session.lock:
+                session.tracked_mask_id = req.track_id
+                session.tracked_mask_data = mask_data
+                session.tracked_mask_misses = 0
+            tracking_locked = True
+        else:
+            session.clear_mask()
+
         return SegmentResultMessage(
             frame_id=req.frame_id or frame_id,
             track_id=req.track_id,
@@ -310,4 +395,5 @@ class VisionPipeline:
             height=h,
             server_ms=round(elapsed_ms, 2),
             mask=mask_data,
+            tracking_locked=tracking_locked,
         )

@@ -1,12 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { CameraStage } from "./components/CameraStage";
+import { CameraStage, CameraStageHandle } from "./components/CameraStage";
 import { DashboardHud } from "./components/DashboardHud";
 import { LandingScreen } from "./components/LandingScreen";
 import { SettingsDrawer } from "./components/SettingsDrawer";
 import { TopBar } from "./components/TopBar";
 import { useCamera } from "./hooks/useCamera";
 import { useVisionStream } from "./hooks/useVisionStream";
-import { ConfigResponse, HealthResponse, VisionSettings } from "./types/vision";
+import { isDetectionInsideZone } from "./lib/drawOverlay";
+import {
+  ConfigResponse,
+  HealthResponse,
+  NormalizedZone,
+  VisionSettings,
+  ZoneStats,
+} from "./types/vision";
 
 function getInitialToken(): string {
   if (typeof window === "undefined") return "";
@@ -31,13 +38,47 @@ function getApiBase(): string {
   return envBase ? envBase.replace(/\/+$/, "") : "/api";
 }
 
+function playZoneChime(): void {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.13);
+    window.setTimeout(() => void ctx.close(), 250);
+  } catch {
+    // Ignore audio context restriction
+  }
+}
+
 export const App: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<CameraStageHandle>(null);
+
   const [token, setToken] = useState<string>(getInitialToken);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [config, setConfig] = useState<ConfigResponse | null>(null);
   const [hudOpen, setHudOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [snapshotSaved, setSnapshotSaved] = useState<boolean>(false);
+
+  const [zone, setZone] = useState<NormalizedZone | null>(null);
+  const [zoneDrawMode, setZoneDrawMode] = useState<boolean>(false);
+  const [zoneStats, setZoneStats] = useState<ZoneStats>({
+    insideCount: 0,
+    entriesCount: 0,
+    alertActive: false,
+  });
+  const seenInZoneRef = useRef<Set<number>>(new Set());
+  const prevInsideRef = useRef<number>(0);
 
   const [settings, setSettings] = useState<VisionSettings>({
     conf: 0.35,
@@ -47,6 +88,8 @@ export const App: React.FC = () => {
     resolution: 640,
     trackingEnabled: true,
     masksEnabled: true,
+    maskTracking: true,
+    zoneBeep: false,
     model: "yolo26n.pt",
     fitMode: "contain",
   });
@@ -60,7 +103,6 @@ export const App: React.FC = () => {
     settings,
   });
 
-  // Fetch /api/health and /api/config at startup
   useEffect(() => {
     const apiBase = getApiBase();
     let cancelled = false;
@@ -88,7 +130,7 @@ export const App: React.FC = () => {
           }));
         }
       } catch {
-        // Backend may still be booting; WS reconnect handles live session
+        // Backend may still be booting
       }
     };
 
@@ -97,6 +139,41 @@ export const App: React.FC = () => {
       cancelled = true;
     };
   }, []);
+
+  // Track Zone ROI occupancy & entry counts across detections
+  useEffect(() => {
+    if (!zone) {
+      seenInZoneRef.current.clear();
+      prevInsideRef.current = 0;
+      setZoneStats({ insideCount: 0, entriesCount: 0, alertActive: false });
+      return;
+    }
+
+    let inside = 0;
+    let newEntries = 0;
+    for (const det of vision.detections) {
+      if (isDetectionInsideZone(det, zone, vision.frameSize.width, vision.frameSize.height)) {
+        inside += 1;
+        if (det.track_id !== null && !seenInZoneRef.current.has(det.track_id)) {
+          seenInZoneRef.current.add(det.track_id);
+          newEntries += 1;
+        }
+      }
+    }
+
+    const enteredUntracked = inside > prevInsideRef.current && newEntries === 0;
+    prevInsideRef.current = inside;
+
+    if ((newEntries > 0 || enteredUntracked) && settings.zoneBeep) {
+      playZoneChime();
+    }
+
+    setZoneStats((prev) => ({
+      insideCount: inside,
+      entriesCount: prev.entriesCount + newEntries,
+      alertActive: inside > 0,
+    }));
+  }, [settings.zoneBeep, vision.detections, vision.frameSize.height, vision.frameSize.width, zone]);
 
   const handleTokenChange = useCallback((nextToken: string) => {
     setToken(nextToken);
@@ -118,9 +195,9 @@ export const App: React.FC = () => {
     vision.disconnect();
     camera.stopCamera();
     setSettingsOpen(false);
+    setZoneDrawMode(false);
   }, [camera, vision]);
 
-  // If server rejects WS token, stop camera cleanly and return to landing with message
   useEffect(() => {
     if (vision.connectionState === "auth_error" && camera.isActive) {
       camera.stopCamera();
@@ -134,6 +211,14 @@ export const App: React.FC = () => {
     },
     [vision]
   );
+
+  const handleCaptureSnapshot = useCallback(async () => {
+    const ok = await stageRef.current?.captureSnapshot();
+    if (ok) {
+      setSnapshotSaved(true);
+      window.setTimeout(() => setSnapshotSaved(false), 1100);
+    }
+  }, []);
 
   if (!camera.isActive) {
     return (
@@ -158,6 +243,7 @@ export const App: React.FC = () => {
     <div className="relative h-full w-full bg-black overflow-hidden">
       {/* Live Camera + Overlay Canvas */}
       <CameraStage
+        ref={stageRef}
         videoRef={videoRef}
         stream={camera.stream}
         facingMode={camera.facingMode}
@@ -168,6 +254,14 @@ export const App: React.FC = () => {
         selectedTrackId={vision.selectedTrackId}
         isSegmenting={vision.isSegmenting}
         masksEnabled={settings.masksEnabled && (config?.sam_enabled ?? true)}
+        zone={zone}
+        zoneDrawMode={zoneDrawMode}
+        zoneStats={zoneStats}
+        onZoneChange={(z) => {
+          seenInZoneRef.current.clear();
+          setZone(z);
+        }}
+        onFinishZoneDraw={() => setZoneDrawMode(false)}
         onTapSegment={vision.requestSegment}
         onClearMask={vision.clearMask}
       />
@@ -181,14 +275,19 @@ export const App: React.FC = () => {
             isCameraActive={camera.isActive}
             wakeLockActive={camera.wakeLockActive}
             hudOpen={hudOpen}
+            zoneDrawMode={zoneDrawMode}
+            hasZone={zone !== null}
+            snapshotSaved={snapshotSaved}
             onToggleHud={() => setHudOpen((v) => !v)}
+            onToggleZoneDraw={() => setZoneDrawMode((v) => !v)}
+            onCaptureSnapshot={() => void handleCaptureSnapshot()}
             onSwitchCamera={() => void camera.switchFacingMode()}
             onOpenSettings={() => setSettingsOpen(true)}
             onDisconnect={handleDisconnect}
           />
 
           {vision.lastError && vision.connectionState !== "connected" && (
-            <div className="mx-3 mt-1 px-3 py-1.5 rounded-lg bg-red-950/85 border border-red-500/40 text-red-200 text-xs">
+            <div className="mx-3 mt-1 px-3 py-1.5 rounded-md bg-red-950/90 border border-red-500/40 text-red-200 text-xs">
               {vision.lastError}
             </div>
           )}
@@ -201,6 +300,8 @@ export const App: React.FC = () => {
           metrics={vision.metrics}
           scene={vision.scene}
           frameSize={vision.frameSize}
+          hasZone={zone !== null}
+          zoneStats={zoneStats}
         />
       </div>
 

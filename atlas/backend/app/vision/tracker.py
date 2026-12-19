@@ -20,6 +20,7 @@ class TrackedDetection:
     class_name: str
     conf: float
     box: List[float]
+    keypoints: Optional[List[List[float]]] = None
 
 
 class _DetectionsAdapter:
@@ -120,7 +121,13 @@ class SessionTracker:
             tid = int(row[4])
             score = float(row[5]) if len(row) > 5 else 0.0
             cid = int(row[6]) if len(row) > 6 else 0
+            det_idx = int(row[7]) if len(row) > 7 else -1
             cname = class_names.get(cid, str(cid))
+            kpts = (
+                detections[det_idx].keypoints
+                if 0 <= det_idx < len(detections)
+                else None
+            )
             tracked.append(
                 TrackedDetection(
                     track_id=tid,
@@ -128,6 +135,7 @@ class SessionTracker:
                     class_name=cname,
                     conf=round(min(1.0, max(0.0, score)), 4),
                     box=[round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)],
+                    keypoints=kpts,
                 )
             )
         return tracked

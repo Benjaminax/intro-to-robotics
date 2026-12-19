@@ -4,6 +4,7 @@ export interface DetectionItem {
   class_name: string;
   conf: number;
   box: [number, number, number, number]; // [x1, y1, x2, y2] in sent frame pixel coords
+  keypoints?: number[][] | null; // [[x, y, conf], ...] for pose models
 }
 
 export interface SceneSummary {
@@ -15,7 +16,15 @@ export interface StageTimings {
   decode_ms: number;
   detect_ms: number;
   track_ms: number;
+  segment_ms: number;
   serialize_ms: number;
+}
+
+export interface SegmentMaskData {
+  polygons: number[][][]; // array of polygons, each [[x, y], ...]
+  bbox: [number, number, number, number] | null;
+  score: number;
+  area_px: number;
 }
 
 export interface FrameResultMessage {
@@ -27,13 +36,8 @@ export interface FrameResultMessage {
   detections: DetectionItem[];
   scene: SceneSummary;
   timings: StageTimings;
-}
-
-export interface SegmentMaskData {
-  polygons: number[][][]; // array of polygons, each [[x, y], ...]
-  bbox: [number, number, number, number] | null;
-  score: number;
-  area_px: number;
+  active_mask?: SegmentMaskData | null;
+  active_mask_track_id?: number | null;
 }
 
 export interface SegmentResultMessage {
@@ -45,6 +49,7 @@ export interface SegmentResultMessage {
   height: number;
   server_ms: number;
   mask: SegmentMaskData;
+  tracking_locked: boolean;
 }
 
 export interface SettingsAckMessage {
@@ -54,6 +59,7 @@ export interface SettingsAckMessage {
   classes: string[] | null;
   tracking_enabled: boolean;
   masks_enabled: boolean;
+  mask_tracking: boolean;
   model: string;
 }
 
@@ -133,6 +139,8 @@ export interface VisionSettings {
   resolution: number; // longest side px: 320 | 480 | 640 | 800
   trackingEnabled: boolean;
   masksEnabled: boolean;
+  maskTracking: boolean;
+  zoneBeep: boolean;
   model: string;
   fitMode: "contain" | "cover";
 }
@@ -153,5 +161,20 @@ export interface ActiveMask {
   width: number;
   height: number;
   trackId: number | null;
+  trackingLocked: boolean;
   receivedAt: number;
+}
+
+/** Normalized [0..1] region of interest in frame coordinates. */
+export interface NormalizedZone {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface ZoneStats {
+  insideCount: number;
+  entriesCount: number;
+  alertActive: boolean;
 }

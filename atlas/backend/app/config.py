@@ -33,12 +33,16 @@ class Settings(BaseSettings):
     yolo_model: str = "yolo26n.pt"
     sam_model: str = "sam2.1_t.pt"
     sam_enabled: bool = True
+    sam_track_interval: int = Field(default=3, ge=1, le=30)
     use_fp16: bool = True
     device: str = "auto"
 
     conf_threshold: float = Field(default=0.35, ge=0.01, le=0.99)
     iou_threshold: float = Field(default=0.45, ge=0.05, le=0.99)
     max_detections: int = Field(default=100, ge=1, le=500)
+
+    serve_static: bool = False
+    tunnel_token: str = ""
 
     debug_save_frames: bool = False
     debug_frame_dir: str = "./debug_frames"

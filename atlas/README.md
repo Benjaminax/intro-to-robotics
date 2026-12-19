@@ -7,13 +7,15 @@ No native app, no Camo, no phone installs required.
 ---
 
 ## Key Capabilities
-- **Smooth Local Preview + Zero-Lag Overlay**: Phone `<video>` plays locally while detections, persistent ByteTrack IDs, and on-demand SAM2 masks render on an aspect-ratio- and rotation-aware `<canvas>` overlay.
+- **Smooth Local Preview + Zero-Lag Overlay**: Phone `<video>` plays locally while detections, persistent ByteTrack IDs, pose skeletons, Zone ROIs, and SAM2 masks render on an aspect-ratio- and rotation-aware `<canvas>` overlay.
 - **Latest-Frame-Only Backpressure**: Client waits for the previous result (or 150 ms timeout), and the server uses a per-session size-1 `asyncio.Queue` that drops stale frames so latency never accumulates.
 - **CUDA + FP16 Optimized for RTX 3050 (4 GB VRAM)**:
-  - **Detection**: Ultralytics YOLO (`yolo26n.pt` by default, automatically falling back to `yolo11n.pt` if unavailable).
+  - **Detection & Pose**: Ultralytics YOLO (`yolo26n.pt` by default, with `yolo26n-pose.pt`, `yolo11n-pose.pt`, and TensorRT `.engine` support; auto-falls back to `yolo11n` if needed) with multi-aspect (`640x640`, `480x640`, `640x480`) startup warmup.
   - **Tracking**: Per-session isolated Ultralytics **ByteTrack** (`SessionTracker`). Two phones connected simultaneously never share or collide track IDs.
-  - **Segmentation**: **SAM2** (`sam2.1_t.pt` / `sam2_t.pt`) in FP16, loaded **on demand** only when the user taps an object or point.
-- **Single-Origin HTTPS Tunnel**: Vite proxies `/api/*` and `/ws/*` to FastAPI (`127.0.0.1:8000`), so a single `cloudflared` (or `ngrok`) tunnel exposes both frontend and backend on one `https://` / `wss://` origin—avoiding mixed-content and iOS Safari cross-origin WebSocket issues.
+  - **Persistent SAM2 Tracking**: **SAM2** (`sam2.1_t.pt` / `sam2_t.pt`) in FP16 loads on demand when tapped and optionally follows the tapped `track_id` across frames (`ATLAS_SAM_TRACK_INTERVAL=3`).
+- **Interactive Zone Counting & Snapshot Export**: Draw a region-of-interest zone directly on the live feed to count occupancy & entries (with optional audio chime), or export a composite PNG snapshot (`video + overlay`).
+- **Robotics Telemetry Stream (`WS /ws/telemetry`)**: Subscribe any external Python/ROS 2 bridge to `/ws/telemetry` for real-time JSON detections and scene counts from active camera sessions.
+- **Single-Origin HTTPS Tunnel & Prod Mode**: Vite proxies `/api/*` and `/ws/*` to FastAPI (`127.0.0.1:8000`) in dev mode, or pass `-Prod` / `--prod` to serve `frontend/dist` directly from FastAPI. Supports Quick Tunnels or persistent Named Tunnels (`ATLAS_TUNNEL_TOKEN`).
 
 ---
 
@@ -111,7 +113,14 @@ This starts:
 
 Options:
 - Desktop-only testing without a tunnel: `.\scripts\dev.ps1 -NoTunnel` (or `./scripts/dev.sh --no-tunnel`)
+- Single-server production mode (serves `frontend/dist` from FastAPI): `.\scripts\dev.ps1 -Prod` (or `./scripts/dev.sh --prod`)
 - Use `ngrok` instead of `cloudflared`: `.\scripts\dev.ps1 -TunnelProvider ngrok` (or `./scripts/dev.sh --ngrok`)
+- Export a TensorRT `.engine` for maximum RTX 3050 speed (~5–10 ms inference):
+  ```powershell
+  cd atlas\backend
+  .\.venv\Scripts\yolo.exe export model=yolo26n.pt format=engine half=True imgsz=640
+  ```
+  Then pick `yolo26n.engine` in the Settings drawer or set `ATLAS_YOLO_MODEL=yolo26n.engine` in `.env`.
 
 ### Phone Testing Steps
 1. Run `.\scripts\dev.ps1` (or `./scripts/dev.sh`) and wait for `OPEN THIS HTTPS URL ON YOUR PHONE` + the QR code.

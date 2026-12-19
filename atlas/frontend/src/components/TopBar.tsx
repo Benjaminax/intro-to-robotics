@@ -1,8 +1,10 @@
 import React from "react";
 import {
   Activity,
+  Camera,
   Lock,
   Power,
+  Scan,
   SlidersHorizontal,
   SwitchCamera,
   Video,
@@ -15,7 +17,12 @@ interface TopBarProps {
   isCameraActive: boolean;
   wakeLockActive: boolean;
   hudOpen: boolean;
+  zoneDrawMode: boolean;
+  hasZone: boolean;
+  snapshotSaved: boolean;
   onToggleHud: () => void;
+  onToggleZoneDraw: () => void;
+  onCaptureSnapshot: () => void;
   onSwitchCamera: () => void;
   onOpenSettings: () => void;
   onDisconnect: () => void;
@@ -58,7 +65,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   isCameraActive,
   wakeLockActive,
   hudOpen,
+  zoneDrawMode,
+  hasZone,
+  snapshotSaved,
   onToggleHud,
+  onToggleZoneDraw,
+  onCaptureSnapshot,
   onSwitchCamera,
   onOpenSettings,
   onDisconnect,
@@ -101,6 +113,34 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Right actions */}
       <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={onCaptureSnapshot}
+          title="Save Composite Snapshot"
+          aria-label="Save snapshot"
+          className={`h-9 w-9 rounded-md border flex items-center justify-center active:scale-95 transition ${
+            snapshotSaved
+              ? "bg-blue-600 border-blue-500 text-white"
+              : "bg-black/85 border-atlas-border text-zinc-200 hover:border-zinc-600"
+          }`}
+        >
+          <Camera className="h-4 w-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleZoneDraw}
+          title={zoneDrawMode ? "Cancel Zone Draw" : "Draw Counting Zone"}
+          aria-label="Draw detection zone"
+          className={`h-9 w-9 rounded-md border flex items-center justify-center active:scale-95 transition ${
+            zoneDrawMode || hasZone
+              ? "bg-blue-600 border-blue-500 text-white"
+              : "bg-black/85 border-atlas-border text-zinc-200 hover:border-zinc-600"
+          }`}
+        >
+          <Scan className="h-4 w-4" />
+        </button>
+
         <button
           type="button"
           onClick={onSwitchCamera}

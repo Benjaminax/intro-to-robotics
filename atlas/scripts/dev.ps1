@@ -9,7 +9,8 @@
 param(
     [ValidateSet("cloudflared", "ngrok")]
     [string]$TunnelProvider = "cloudflared",
-    [switch]$NoTunnel
+    [switch]$NoTunnel,
+    [switch]$Prod
 )
 
 $ErrorActionPreference = "Stop"
@@ -41,8 +42,12 @@ if (Test-Path $EnvFile) {
 }
 
 $Port = if ($env:ATLAS_PORT) { $env:ATLAS_PORT } else { "8000" }
-$FrontendPort = "5173"
+$FrontendPort = if ($Prod) { $Port } else { "5173" }
 $Token = $env:ATLAS_TOKEN
+$TunnelToken = $env:ATLAS_TUNNEL_TOKEN
+if ($Prod) {
+    [Environment]::SetEnvironmentVariable("ATLAS_SERVE_STATIC", "true", "Process")
+}
 [Environment]::SetEnvironmentVariable("VITE_BACKEND_HTTP", "http://127.0.0.1:$Port", "Process")
 [Environment]::SetEnvironmentVariable("VITE_BACKEND_WS", "ws://127.0.0.1:$Port", "Process")
 
@@ -92,15 +97,28 @@ try {
         -PassThru -NoNewWindow
     $Processes += $BackendProc
 
-    # 2. Start Vite frontend
-    Write-Host "[2/3] Starting Vite frontend on port $FrontendPort..." -ForegroundColor Green
-    $NpmCmd = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
-    if (-not $NpmCmd) { $NpmCmd = "npm" }
-    $FrontendProc = Start-Process -FilePath $NpmCmd `
-        -ArgumentList "run", "dev" `
-        -WorkingDirectory $FrontendDir `
-        -PassThru -NoNewWindow
-    $Processes += $FrontendProc
+    # 2. Start Vite frontend (or verify static dist in -Prod mode)
+    if ($Prod) {
+        $DistDir = Join-Path $FrontendDir "dist"
+        if (-not (Test-Path $DistDir)) {
+            Write-Host "[2/3] Building production frontend bundle..." -ForegroundColor Green
+            Push-Location $FrontendDir
+            & npm.cmd run build
+            Pop-Location
+        } else {
+            Write-Host "[2/3] Using built frontend bundle (single-server mode on port $Port)..." -ForegroundColor Green
+        }
+        $FrontendProc = $BackendProc
+    } else {
+        Write-Host "[2/3] Starting Vite frontend on port $FrontendPort..." -ForegroundColor Green
+        $NpmCmd = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
+        if (-not $NpmCmd) { $NpmCmd = "npm" }
+        $FrontendProc = Start-Process -FilePath $NpmCmd `
+            -ArgumentList "run", "dev" `
+            -WorkingDirectory $FrontendDir `
+            -PassThru -NoNewWindow
+        $Processes += $FrontendProc
+    }
 
     # Wait briefly for backend /health
     $BackendReady = $false
@@ -158,38 +176,47 @@ try {
             exit 0
         }
 
-        Write-Host "[3/3] Starting Cloudflare Quick Tunnel (HTTPS -> localhost:$FrontendPort)..." -ForegroundColor Green
-        $TunnelProc = Start-Process -FilePath $CfCmd.Source `
-            -ArgumentList "tunnel", "--url", "http://localhost:$FrontendPort", "--no-autoupdate" `
-            -RedirectStandardOutput $TunnelLogOut `
-            -RedirectStandardError $TunnelLogErr `
-            -PassThru -NoNewWindow
-        $Processes += $TunnelProc
-
-        $PublicUrl = $null
-        for ($i = 0; $i -lt 30; $i++) {
-            if ($TunnelProc.HasExited) { break }
-            $combined = ""
-            if (Test-Path $TunnelLogOut) { $combined += (Get-Content $TunnelLogOut -Raw -ErrorAction SilentlyContinue) }
-            if (Test-Path $TunnelLogErr) { $combined += (Get-Content $TunnelLogErr -Raw -ErrorAction SilentlyContinue) }
-            if ($combined -match "(https://[a-zA-Z0-9-]+\.trycloudflare\.com)") {
-                $PublicUrl = $Matches[1]
-                break
-            }
-            Start-Sleep -Milliseconds 500
-        }
-
-        if ($PublicUrl) {
-            $PhoneUrl = if ($Token) { "$PublicUrl/?token=$Token" } else { $PublicUrl }
-            Write-Host ""
-            Write-Host "==================================================" -ForegroundColor Green
-            Write-Host " OPEN THIS HTTPS URL ON YOUR PHONE:" -ForegroundColor Green
-            Write-Host " $PhoneUrl" -ForegroundColor Yellow
-            Write-Host "==================================================" -ForegroundColor Green
-            Print-QrCode -Url $PhoneUrl
+        if ($TunnelToken) {
+            Write-Host "[3/3] Starting Cloudflare Named Tunnel..." -ForegroundColor Green
+            $TunnelProc = Start-Process -FilePath $CfCmd.Source `
+                -ArgumentList "tunnel", "--no-autoupdate", "run", "--token", $TunnelToken `
+                -PassThru -NoNewWindow
+            $Processes += $TunnelProc
+            Write-Host "Named tunnel active. Open your configured Cloudflare hostname on your phone." -ForegroundColor Green
         } else {
-            Write-Warning "Could not parse trycloudflare.com URL from cloudflared output."
-            if (Test-Path $TunnelLogErr) { Get-Content $TunnelLogErr }
+            Write-Host "[3/3] Starting Cloudflare Quick Tunnel (HTTPS -> localhost:$FrontendPort)..." -ForegroundColor Green
+            $TunnelProc = Start-Process -FilePath $CfCmd.Source `
+                -ArgumentList "tunnel", "--url", "http://localhost:$FrontendPort", "--no-autoupdate" `
+                -RedirectStandardOutput $TunnelLogOut `
+                -RedirectStandardError $TunnelLogErr `
+                -PassThru -NoNewWindow
+            $Processes += $TunnelProc
+
+            $PublicUrl = $null
+            for ($i = 0; $i -lt 30; $i++) {
+                if ($TunnelProc.HasExited) { break }
+                $combined = ""
+                if (Test-Path $TunnelLogOut) { $combined += (Get-Content $TunnelLogOut -Raw -ErrorAction SilentlyContinue) }
+                if (Test-Path $TunnelLogErr) { $combined += (Get-Content $TunnelLogErr -Raw -ErrorAction SilentlyContinue) }
+                if ($combined -match "(https://[a-zA-Z0-9-]+\.trycloudflare\.com)") {
+                    $PublicUrl = $Matches[1]
+                    break
+                }
+                Start-Sleep -Milliseconds 500
+            }
+
+            if ($PublicUrl) {
+                $PhoneUrl = if ($Token) { "$PublicUrl/?token=$Token" } else { $PublicUrl }
+                Write-Host ""
+                Write-Host "==================================================" -ForegroundColor Green
+                Write-Host " OPEN THIS HTTPS URL ON YOUR PHONE:" -ForegroundColor Green
+                Write-Host " $PhoneUrl" -ForegroundColor Yellow
+                Write-Host "==================================================" -ForegroundColor Green
+                Print-QrCode -Url $PhoneUrl
+            } else {
+                Write-Warning "Could not parse trycloudflare.com URL from cloudflared output."
+                if (Test-Path $TunnelLogErr) { Get-Content $TunnelLogErr }
+            }
         }
     } else {
         $NgrokCmd = Get-Command ngrok -ErrorAction SilentlyContinue
